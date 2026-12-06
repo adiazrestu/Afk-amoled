@@ -1,1 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <!-- Mengunci warna status bar Chrome Android & iOS agar selalu hitam pekat -->
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link id="pwa-manifest" rel="manifest" href="">
+    <title>Layar AFK Aman AMOLED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter yang bersih dan mudah dibaca */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
 
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            /* Dasar HTML dikunci hitam pekat untuk area status bar / notch */
+            background-color: #000000;
+            overflow: hidden;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #101012;
+            /* Transisi warna latar sangat halus (8 detik per perpindahan) */
+            transition: background-color 8s ease-in-out;
+        }
+
+        /* Lapisan hitam pekat khusus area status bar / notch paling atas */
+        #status-bar-shield {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: env(safe-area-inset-top, 0px);
+            background-color: #000000;
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        /* Animasi sembunyi otomatis untuk panel kontrol */
+        #control-panel {
+            transition: opacity 0.6s ease, transform 0.6s ease;
+        }
+
+        #control-panel.hidden-ui {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(16px);
+        }
+
+        /* Efek tombol sentuh yang responsif */
+        .btn-dark {
+            background-color: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.2s ease;
+        }
+
+        .btn-dark:active {
+            transform: scale(0.96);
+            background-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .btn-active {
+            background-color: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.35);
+            color: #7dd3fc;
+        }
+    </style>
+</head>
+<body id="afk-canvas" class="relative flex flex-col justify-between text-neutral-400">
+
+    <!-- Pelindung area status bar / notch atas agar tetap #000000 -->
+    <div id="status-bar-shield"></div>
+
+    <!-- Petunjuk Singkat di Bagian Atas (Ikut sembunyi otomatis setelah 3,5 detik agar nol teks statis) -->
+    <div id="top-hint" class="w-full pt-6 px-5 text-center transition-opacity duration-500">
+        <span class="inline-block px-3 py-1 rounded-full text-[11px] tracking-wide bg-black/50 text-neutral-500 border border-white/5">
+            Ketuk layar di mana saja untuk memunculkan / menyembunyikan menu
+        </span>
+    </div>
+
+    <!-- Panel Kontrol Utama (Otomatis hilang setelah 3,5 detik tidak disentuh) -->
+    <main id="control-panel" class="w-full max-w-md mx-auto p-5 pb-8 z-10">
+        <div class="rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 p-5 shadow-2xl">
+            
+            <!-- Header & Status Warna Aktif -->
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h1 class="text-sm font-medium text-neutral-200">Mode Layar AFK AMOLED</h1>
+                    <p class="text-xs text-neutral-500 mt-0.5">Status bar #000000 &bull; Transisi gelap merata</p>
+                </div>
+                <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white/5 border border-white/5">
+                    <span id="color-dot" class="w-2.5 h-2.5 rounded-full bg-neutral-700 border border-white/20"></span>
+                    <span id="color-code" class="text-[11px] font-mono text-neutral-400">#101012</span>
+                </div>
+            </div>
+
+            <!-- Grid Tombol Fitur Utama -->
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <!-- Tombol Fullscreen Chrome -->
+                <button id="btn-fullscreen" class="btn-dark flex flex-col items-center justify-center p-3.5 rounded-xl text-neutral-300">
+                    <svg class="w-5 h-5 mb-1.5 text-neutral-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                    </svg>
+                    <span id="label-fullscreen" class="text-xs font-medium">Layar Penuh</span>
+                </button>
+
+                <!-- Tombol Wake Lock (Tahan Layar Tetap Menyala) -->
+                <button id="btn-wakelock" class="btn-dark flex flex-col items-center justify-center p-3.5 rounded-xl text-neutral-300">
+                    <svg class="w-5 h-5 mb-1.5 text-neutral-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                    </svg>
+                    <span id="label-wakelock" class="text-xs font-medium">Tahan Nyala: Off</span>
+                </button>
+
+                <!-- Tombol Kecepatan Perubahan Warna (Span 2 kolom agar simetris tanpa teks statis) -->
+                <button id="btn-speed" class="btn-dark col-span-2 flex items-center justify-center gap-2 p-3.5 rounded-xl text-neutral-300">
+                    <svg class="w-5 h-5 text-neutral-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42" />
+                    </svg>
+                    <span id="label-speed" class="text-xs font-medium">Kecepatan Ganti Warna: 10 Detik</span>
+                </button>
+            </div>
+
+            <!-- Kotak Pesan Notifikasi / Panduan Chrome -->
+            <div id="status-box" class="rounded-xl bg-white/[0.03] border border-white/5 p-3 text-[11px] leading-relaxed text-neutral-400">
+                <strong class="text-neutral-300">Mode Aman AMOLED:</strong> Menu otomatis hilang dalam 3,5 detik tanpa teks statis. Status bar atas tetap <span class="text-neutral-200 font-mono">#000000</span>.
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * Injeksi Manifest PWA dinamis agar ketika halaman ditambahkan ke Layar Utama
+         * (Add to Home Screen) di Chrome Android, status bar dan tema tetap hitam pekat (#000000).
+         */
+        (function setupDynamicManifest() {
+            try {
+                const manifestData = {
+                    name: 'Layar AFK AMOLED',
+                    short_name: 'AFK AMOLED',
+                    start_url: '.',
+                    display: 'fullscreen',
+                    background_color: '#000000',
+                    theme_color: '#000000'
+                };
+                const blob = new Blob([JSON.stringify(manifestData)], { type: 'application/json' });
+                const manifestURL = URL.createObjectURL(blob);
+                const manifestLink = document.getElementById('pwa-manifest');
+                if (manifestLink) {
+                    manifestLink.setAttribute('href', manifestURL);
+                }
+            } catch (e) {
+                // Abaikan jika dibatasi oleh sandbox preview
+            }
+        })();
+
+        /**
+         * Palet warna ultra-gelap (Low Luminance) yang aman bagi sub-piksel AMOLED.
+         * Menggunakan variasi abu-abu arang, slate gelap, biru malam pekat, dan ungu redup
+         * agar seluruh permukaan layar bekerja seragam tanpa burn-in.
+         */
+        const darkPalette = [
+            '#101012', // Abu-abu arang sangat gelap
+            '#141619', // Slate gelap redup
+            '#0e1218', // Biru malam pekat
+            '#151118', // Ungu gelap sangat redup
+            '#161514', // Abu-abu hangat gelap
+            '#0d0f12', // Deep obsidian
+            '#121615', // Hijau pinus sangat gelap
+            '#171719'  // Abu-abu netral redup
+        ];
+
+        let currentColorIndex = 0;
+        let colorIntervalTime = 10000; // Default berganti setiap 10 detik
+        let colorTimer = null;
+
+        // Referensi elemen DOM
+        const bodyEl = document.getElementById('afk-canvas');
+        const colorDot = document.getElementById('color-dot');
+        const colorCode = document.getElementById('color-code');
+        const controlPanel = document.getElementById('control-panel');
+        const topHint = document.getElementById('top-hint');
+        const statusBox = document.getElementById('status-box');
+
+        // Tombol & Label
+        const btnFullscreen = document.getElementById('btn-fullscreen');
+        const labelFullscreen = document.getElementById('label-fullscreen');
+        const btnWakeLock = document.getElementById('btn-wakelock');
+        const labelWakeLock = document.getElementById('label-wakelock');
+        const btnSpeed = document.getElementById('btn-speed');
+        const labelSpeed = document.getElementById('label-speed');
+
+        /**
+         * Memastikan meta theme-color dan dasar html selalu #000000
+         */
+        function enforceBlackStatusBar() {
+            document.documentElement.style.backgroundColor = '#000000';
+            let themeMeta = document.querySelector('meta[name="theme-color"]');
+            if (!themeMeta) {
+                themeMeta = document.createElement('meta');
+                themeMeta.name = 'theme-color';
+                document.head.appendChild(themeMeta);
+            }
+            themeMeta.setAttribute('content', '#000000');
+        }
+
+        /**
+         * 1. Siklus Perubahan Warna Latar Perlahan (Hanya pada body, status bar tetap #000000)
+         */
+        function applyNextColor() {
+            currentColorIndex = (currentColorIndex + 1) % darkPalette.length;
+            const nextColor = darkPalette[currentColorIndex];
+            bodyEl.style.backgroundColor = nextColor;
+            colorDot.style.backgroundColor = nextColor;
+            colorCode.textContent = nextColor.toUpperCase();
+            enforceBlackStatusBar();
+        }
+
+        function startColorCycle() {
+            if (colorTimer) clearInterval(colorTimer);
+            colorTimer = setInterval(applyNextColor, colorIntervalTime);
+        }
+
+        // Ganti kecepatan transisi warna (10 detik -> 20 detik -> 5 detik)
+        btnSpeed.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (colorIntervalTime === 10000) {
+                colorIntervalTime = 20000;
+                labelSpeed.textContent = 'Kecepatan Ganti Warna: 20 Detik';
+            } else if (colorIntervalTime === 20000) {
+                colorIntervalTime = 5000;
+                labelSpeed.textContent = 'Kecepatan Ganti Warna: 5 Detik';
+            } else {
+                colorIntervalTime = 10000;
+                labelSpeed.textContent = 'Kecepatan Ganti Warna: 10 Detik';
+            }
+            applyNextColor();
+            startColorCycle();
+            resetAutoHideTimer();
+        });
+
+        /**
+         * 2. Mode Fullscreen API (Menyembunyikan Address Bar & Status Bar Chrome)
+         */
+        btnFullscreen.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+                if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                    if (document.documentElement.requestFullscreen) {
+                        await document.documentElement.requestFullscreen();
+                    } else if (document.documentElement.webkitRequestFullscreen) {
+                        await document.documentElement.webkitRequestFullscreen();
+                    }
+                } else {
+                    if (document.exitFullscreen) {
+                        await document.exitFullscreen();
+                    } else if (document.webkitExitFullscreen) {
+                        await document.webkitExitFullscreen();
+                    }
+                }
+            } catch (err) {
+                statusBox.innerHTML = `<strong class="text-amber-400">Info Chrome:</strong> Jika diblokir mode preview, buka file ini langsung di tab Chrome lalu pilih menu (⋮) &rarr; <strong>Tambahkan ke Layar Utama</strong> untuk fullscreen penuh.`;
+            }
+            enforceBlackStatusBar();
+            resetAutoHideTimer();
+        });
+
+        function updateFullscreenUI() {
+            const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+            if (isFull) {
+                btnFullscreen.classList.add('btn-active');
+                labelFullscreen.textContent = 'Keluar Fullscreen';
+            } else {
+                btnFullscreen.classList.remove('btn-active');
+                labelFullscreen.textContent = 'Layar Penuh';
+            }
+            enforceBlackStatusBar();
+        }
+
+        document.addEventListener('fullscreenchange', updateFullscreenUI);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+        /**
+         * 3. Screen Wake Lock API (Mencegah layar mati otomatis saat ditinggal AFK)
+         */
+        let wakeLock = null;
+        let isWakeLockDesired = false;
+
+        async function requestWakeLock() {
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    btnWakeLock.classList.add('btn-active');
+                    labelWakeLock.textContent = 'Tahan Nyala: On';
+                    statusBox.innerHTML = `<strong class="text-sky-300">Wake Lock Aktif:</strong> Layar HP akan tetap menyala selama halaman ini terbuka.`;
+
+                    wakeLock.addEventListener('release', () => {
+                        if (!isWakeLockDesired) {
+                            btnWakeLock.classList.remove('btn-active');
+                            labelWakeLock.textContent = 'Tahan Nyala: Off';
+                        }
+                    });
+                } catch (err) {
+                    statusBox.innerHTML = `<strong class="text-amber-400">Catatan:</strong> Gagal mengaktifkan Wake Lock otomatis (${err.name}). Pastikan tidak dalam mode hemat daya ekstrem.`;
+                }
+            } else {
+                statusBox.innerHTML = `<strong class="text-amber-400">Info Browser:</strong> Browser ini tidak mendukung Wake Lock API.`;
+            }
+        }
+
+        btnWakeLock.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (!isWakeLockDesired) {
+                isWakeLockDesired = true;
+                await requestWakeLock();
+            } else {
+                isWakeLockDesired = false;
+                if (wakeLock) {
+                    await wakeLock.release();
+                    wakeLock = null;
+                }
+                btnWakeLock.classList.remove('btn-active');
+                labelWakeLock.textContent = 'Tahan Nyala: Off';
+                statusBox.innerHTML = `<strong class="text-neutral-300">Wake Lock Nonaktif:</strong> Layar mengikuti batas waktu tidur bawaan HP.`;
+            }
+            resetAutoHideTimer();
+        });
+
+        // Aktifkan kembali Wake Lock jika pengguna berpindah aplikasi lalu kembali lagi
+        document.addEventListener('visibilitychange', async () => {
+            if (isWakeLockDesired && document.visibilityState === 'visible') {
+                await requestWakeLock();
+            }
+            enforceBlackStatusBar();
+        });
+
+        /**
+         * 4. Auto-Hide UI setelah 3,5 detik tanpa teks statis tersisa
+         */
+        let hideUiTimeout = null;
+        let isUiHidden = false;
+
+        function hideUI() {
+            controlPanel.classList.add('hidden-ui');
+            topHint.style.opacity = '0';
+            isUiHidden = true;
+        }
+
+        function showUI() {
+            controlPanel.classList.remove('hidden-ui');
+            topHint.style.opacity = '1';
+            isUiHidden = false;
+            resetAutoHideTimer();
+        }
+
+        function resetAutoHideTimer() {
+            if (hideUiTimeout) clearTimeout(hideUiTimeout);
+            hideUiTimeout = setTimeout(hideUI, 3500);
+        }
+
+        // Ketuk area kosong layar untuk toggle tampil/sembunyi menu kontrol
+        bodyEl.addEventListener('click', () => {
+            if (isUiHidden) {
+                showUI();
+            } else {
+                hideUI();
+            }
+        });
+
+        // Inisialisasi saat halaman dimuat
+        window.addEventListener('load', () => {
+            enforceBlackStatusBar();
+            startColorCycle();
+            resetAutoHideTimer();
+        });
+    </script>
+</body>
+</html>
+```
